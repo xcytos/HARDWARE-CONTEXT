@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using HardwareContext.Runtime.Core;
@@ -23,17 +24,17 @@ public partial class MainWindow : Window
     private readonly FrameClock _clock = new(20);
     private readonly OutputRouter _router = new();
     private readonly LightingRenderer _renderer;
+    private byte _cr = 255, _cg = 0, _cb = 0;
+    private string _currentEffect = "colorcycle";
 
     public MainWindow()
     {
         InitializeComponent();
-
         _renderer = new LightingRenderer(_clock, _router);
         _logger = new FileLogger();
 
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _uiTimer.Tick += UpdateUI;
-
         _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _renderTimer.Tick += Render;
 
@@ -59,12 +60,13 @@ public partial class MainWindow : Window
             _router.SetKeyboard(_openRgb);
             _router.AddOutput(OnFrame);
 
-            _renderer.SwitchTo("colorcycle", speed: 6.0);
+            _renderer.SwitchTo(_currentEffect, speed: 6.0);
 
             _jsonRpc = new JsonRpcServer(_runtime, 9245);
             await _jsonRpc.StartAsync();
             _logger.LogInfo("JSON-RPC server started on port 9245");
 
+            HighlightEffect();
             _renderTimer.Start();
             _uiTimer.Start();
         }
@@ -74,6 +76,48 @@ public partial class MainWindow : Window
         }
 
         UpdateUI(null, EventArgs.Empty);
+    }
+
+    private void OnEffectClick(object sender, RoutedEventArgs e)
+    {
+        var btn = (Button)sender;
+        _currentEffect = btn.Content.ToString()!.ToLowerInvariant();
+        _renderer.SwitchTo(_currentEffect, speed: SpeedSlider.Value);
+        HighlightEffect();
+        _logger.LogInfo($"Effect: {_currentEffect}, Speed: {SpeedSlider.Value:F1}s");
+    }
+
+    private void OnColorClick(object sender, RoutedEventArgs e)
+    {
+        var btn = (Button)sender;
+        var hex = btn.Tag.ToString()!;
+        _cr = Convert.ToByte(hex[1..3], 16);
+        _cg = Convert.ToByte(hex[3..5], 16);
+        _cb = Convert.ToByte(hex[5..7], 16);
+    }
+
+    private void OnSpeedChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_renderer != null)
+        {
+            _renderer.SwitchTo(_currentEffect, speed: SpeedSlider.Value);
+            SpeedLabel.Text = $"{SpeedSlider.Value:F1}s";
+        }
+    }
+
+    private void HighlightEffect()
+    {
+        var buttons = new[] { BtnStatic, BtnBreathing, BtnCycle, BtnPulse, BtnRainbow };
+        foreach (var b in buttons)
+        {
+            var isActive = (b.Content.ToString()!.ToLowerInvariant() == _currentEffect);
+            b.Background = isActive
+                ? new SolidColorBrush(Color.FromRgb(76, 175, 80))
+                : new SolidColorBrush(Color.FromRgb(0x2a, 0x2a, 0x4e));
+            b.Foreground = isActive
+                ? new SolidColorBrush(Colors.White)
+                : new SolidColorBrush(Color.FromRgb(0xaa, 0xaa, 0xaa));
+        }
     }
 
     private void OnFrame(LightingFrame frame)
@@ -86,7 +130,10 @@ public partial class MainWindow : Window
     private void Render(object? sender, EventArgs e)
     {
         if (_runtime == null || !_runtime.IsRunning) return;
-        try { _renderer.Render(); }
+        try
+        {
+            _renderer.Render(new[] { _cr, _cg, _cb });
+        }
         catch (Exception ex) { _logger.LogError($"Render: {ex.Message}"); }
     }
 
@@ -98,17 +145,6 @@ public partial class MainWindow : Window
         var effect = _runtime.Lighting.CurrentEffect;
 
         ProviderText.Text = "Lighting Renderer";
-        EffectText.Text = effect;
-        EffectText.Foreground = effect switch
-        {
-            "Static" => new SolidColorBrush(Color.FromRgb(76, 175, 80)),
-            "Breathing" => new SolidColorBrush(Color.FromRgb(156, 39, 176)),
-            "ColorCycle" => new SolidColorBrush(Color.FromRgb(33, 150, 243)),
-            "Pulse" => new SolidColorBrush(Color.FromRgb(255, 152, 0)),
-            "Rainbow" => new SolidColorBrush(Color.FromRgb(0, 188, 212)),
-            _ => new SolidColorBrush(Color.FromRgb(158, 158, 158))
-        };
-
         RgbHexText.Text = color.ToHexString();
 
         var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));

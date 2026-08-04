@@ -2,112 +2,145 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Keyboard Sync Demo" 
-        Height="520" 
-        Width="400"
+        Height="700" 
+        Width="460"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
         Background="#1a1a2e">
 
-    <Grid Margin="20">
+    <Window.Resources>
+        <Style x:Key="EffectButton" TargetType="Button">
+            <Setter Property="Background" Value="#2a2a4e"/>
+            <Setter Property="Foreground" Value="#aaa"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                CornerRadius="6" 
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#3a3a6e"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ColorPreset" TargetType="Button">
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderBrush" Value="#333"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="2" CornerRadius="4">
+                            <ContentPresenter/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="24,20">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <TextBlock Grid.Row="0" 
-                   Text="Keyboard Sync Demo" 
-                   FontSize="24" 
-                   FontWeight="Bold"
-                   Foreground="White"
-                   HorizontalAlignment="Center"
-                   Margin="0,0,0,15"/>
+        <TextBlock Grid.Row="0" Text="Keyboard Sync Demo" 
+                   FontSize="22" FontWeight="Bold" Foreground="White"
+                   HorizontalAlignment="Center" Margin="0,0,0,8"/>
 
-        <!-- Current Provider -->
+        <!-- Provider -->
         <StackPanel Grid.Row="1" Margin="0,0,0,10">
-            <TextBlock Text="Current Provider" 
-                       FontSize="11" 
-                       Foreground="#888"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="ProviderText" 
-                       Text="OpenRGB" 
-                       FontSize="16" 
-                       FontWeight="SemiBold"
-                       Foreground="White"
-                       HorizontalAlignment="Center"/>
-        </StackPanel>
-
-        <!-- Detected Effect -->
-        <StackPanel Grid.Row="2" Margin="0,0,0,10">
-            <TextBlock Text="Detected Effect" 
-                       FontSize="11" 
-                       Foreground="#888"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="EffectText" 
-                       Text="Static" 
-                       FontSize="14" 
-                       FontWeight="SemiBold"
-                       Foreground="#4FC3F7"
-                       HorizontalAlignment="Center"/>
+            <TextBlock Text="Provider" FontSize="10" Foreground="#888" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="ProviderText" Text="OpenRGB" FontSize="13"
+                       Foreground="White" HorizontalAlignment="Center"/>
         </StackPanel>
 
         <!-- RGB Display -->
-        <StackPanel Grid.Row="3" Margin="0,0,0,10">
-            <TextBlock Text="RGB" 
-                       FontSize="11" 
-                       Foreground="#888"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="RgbHexText" 
-                       Text="#000000" 
-                       FontSize="20"
-                       FontWeight="Bold"
-                       Foreground="White"
-                       HorizontalAlignment="Center"/>
-            <Border x:Name="ColorSwatch" 
-                    Width="140" 
-                    Height="35" 
-                    CornerRadius="4"
-                    Background="Black"
-                    HorizontalAlignment="Center"
-                    Margin="0,5,0,0"/>
+        <StackPanel Grid.Row="2" Margin="0,0,0,10">
+            <TextBlock Text="Current Color" FontSize="10" Foreground="#888" HorizontalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+                <TextBlock x:Name="RgbHexText" Text="#000000" FontSize="20" FontWeight="Bold"
+                           Foreground="White" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <Border x:Name="ColorSwatch" Width="40" Height="26" CornerRadius="4" Background="Black"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Effect Buttons -->
+        <StackPanel Grid.Row="3" Margin="0,0,0,12">
+            <TextBlock Text="Effect" FontSize="10" Foreground="#888" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+            <UniformGrid Rows="1" Columns="5" HorizontalAlignment="Center">
+                <Button x:Name="BtnStatic" Content="Static" Style="{StaticResource EffectButton}" Click="OnEffectClick"/>
+                <Button x:Name="BtnBreathing" Content="Breathing" Style="{StaticResource EffectButton}" Click="OnEffectClick" Margin="4,0,0,0"/>
+                <Button x:Name="BtnCycle" Content="Cycle" Style="{StaticResource EffectButton}" Click="OnEffectClick" Margin="4,0,0,0"/>
+                <Button x:Name="BtnPulse" Content="Pulse" Style="{StaticResource EffectButton}" Click="OnEffectClick" Margin="4,0,0,0"/>
+                <Button x:Name="BtnRainbow" Content="Rainbow" Style="{StaticResource EffectButton}" Click="OnEffectClick" Margin="4,0,0,0"/>
+            </UniformGrid>
+        </StackPanel>
+
+        <!-- Color Presets -->
+        <StackPanel Grid.Row="4" Margin="0,0,0,12">
+            <TextBlock Text="Color" FontSize="10" Foreground="#888" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+            <UniformGrid Rows="1" Columns="6" HorizontalAlignment="Center">
+                <Button Style="{StaticResource ColorPreset}" Background="#FF0000" Click="OnColorClick" Tag="#FF0000"/>
+                <Button Style="{StaticResource ColorPreset}" Background="#00FF00" Click="OnColorClick" Tag="#00FF00" Margin="4,0,0,0"/>
+                <Button Style="{StaticResource ColorPreset}" Background="#0066FF" Click="OnColorClick" Tag="#0066FF" Margin="4,0,0,0"/>
+                <Button Style="{StaticResource ColorPreset}" Background="#FF00FF" Click="OnColorClick" Tag="#FF00FF" Margin="4,0,0,0"/>
+                <Button Style="{StaticResource ColorPreset}" Background="#FFAA00" Click="OnColorClick" Tag="#FFAA00" Margin="4,0,0,0"/>
+                <Button Style="{StaticResource ColorPreset}" Background="#FFFFFF" Click="OnColorClick" Tag="#FFFFFF" Margin="4,0,0,0"/>
+            </UniformGrid>
+        </StackPanel>
+
+        <!-- Speed Slider -->
+        <StackPanel Grid.Row="5" Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,4">
+                <TextBlock Text="Speed" FontSize="10" Foreground="#888" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock x:Name="SpeedLabel" Text="6.0s" FontSize="12" Foreground="White" VerticalAlignment="Center"/>
+            </StackPanel>
+            <Slider x:Name="SpeedSlider" Minimum="1" Maximum="10" Value="6" Width="300"
+                    IsSnapToTickEnabled="True" TickFrequency="0.5"
+                    HorizontalAlignment="Center" ValueChanged="OnSpeedChanged"/>
         </StackPanel>
 
         <!-- SYNC BOX -->
-        <Border Grid.Row="4" 
-                x:Name="SyncBox" 
-                BorderBrush="Black" 
-                BorderThickness="4"
-                CornerRadius="8"
-                Background="#0d0d1a"
-                Margin="0,0,0,10"
-                MinHeight="100">
+        <Border Grid.Row="6" x:Name="SyncBox" 
+                BorderBrush="Black" BorderThickness="4" CornerRadius="8"
+                Background="#0d0d1a" Margin="0,4" MinHeight="130">
             <Grid>
-                <TextBlock x:Name="SyncBoxLabel"
-                           Text="SYNC BOX"
-                           FontSize="18"
-                           FontWeight="Bold"
-                           Foreground="#444"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"/>
+                <TextBlock x:Name="SyncBoxLabel" Text="SYNC BOX"
+                           FontSize="18" FontWeight="Bold" Foreground="#444"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
         </Border>
 
         <!-- Status -->
-        <StackPanel Grid.Row="5">
-            <TextBlock Text="Status" 
-                       FontSize="11" 
-                       Foreground="#888"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="StatusText" 
-                       Text="CONNECTED" 
-                       FontSize="14"
-                       FontWeight="SemiBold"
-                       Foreground="#4CAF50"
-                       HorizontalAlignment="Center"/>
+        <StackPanel Grid.Row="7" Margin="0,8,0,0">
+            <TextBlock x:Name="StatusText" Text="CONNECTED" FontSize="12"
+                       FontWeight="SemiBold" Foreground="#4CAF50" HorizontalAlignment="Center"/>
         </StackPanel>
     </Grid>
 </Window>

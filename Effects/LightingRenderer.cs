@@ -40,11 +40,11 @@ public class LightingRenderer
 
     public string[] Available() => _renderers.Keys.ToArray();
 
-    public LightingFrame? Render()
+    public LightingFrame? Render(byte[]? colors = null)
     {
         if (!_clock.ShouldRender()) return null;
 
-        var ctx = new FrameContext { Elapsed = _clock.Elapsed, Speed = _speed };
+        var ctx = new FrameContext { Elapsed = _clock.Elapsed, Speed = _speed, Colors = colors };
         var frame = _current.RenderFrame(ctx);
         frame.Speed = _speed;
 
