@@ -1,105 +1,138 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
-using RGBSync.State;
-using RGBSync.Theme;
-using RGBSync.RGB;
-using RGBSync.Effects;
-using RGBSync.Types;
+using HardwareContext.Runtime.Core;
+using HardwareContext.Runtime.Models;
+using HardwareContext.Runtime.Providers.OpenRGB;
+using HardwareContext.Runtime.Providers.Mock;
 using RGBSync.Logger;
+using RGBSync.Theme;
 
 namespace RGBSync;
 
 public partial class MainWindow : Window
 {
-    private readonly RgbState _state;
-    private readonly ThemeEngine _theme;
-    private readonly RgbManager _manager;
+    private HardwareRuntime? _runtime;
+    private OpenRgbProvider? _openRgb;
+    private MockProvider? _mock;
     private readonly FileLogger _logger;
     private readonly DispatcherTimer _uiUpdateTimer;
+    private readonly DispatcherTimer _pollTimer;
+    private ThemeEngine? _theme;
 
     public MainWindow()
     {
         InitializeComponent();
 
         _logger = new FileLogger();
-        _state = new RgbState();
-        _theme = new ThemeEngine(_state);
-        _manager = new RgbManager(_state);
-
-        _state.ColorChanged += OnColorChanged;
-        _state.EffectChanged += OnEffectChanged;
-
-        _uiUpdateTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(30)
-        };
+        _uiUpdateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         _uiUpdateTimer.Tick += UpdateUI;
-        _uiUpdateTimer.Start();
+
+        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _pollTimer.Tick += PollColor;
 
         Loaded += OnLoaded;
         Closing += OnClosing;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         _logger.LogInfo("Application starting...");
 
-        var initialized = _manager.Initialize(useMock: false);
-        if (initialized)
+        _runtime = HardwareRuntime.Create();
+
+        // Register providers
+        _openRgb = new OpenRgbProvider();
+        _mock = new MockProvider();
+        _runtime.RegisterProvider(_openRgb);
+        _runtime.RegisterProvider(_mock);
+
+        // Start runtime
+        var started = await _runtime.StartAsync();
+        if (started)
         {
-            _logger.LogInfo($"Provider: {_state.ProviderName}, Device: {_state.DeviceName}");
-            _manager.StartPolling(100);
-            _logger.LogInfo("Polling started (100ms)");
+            _logger.LogInfo($"Runtime started. Provider: {_runtime.ProviderInfo?.Name}");
+            _pollTimer.Start();
+            _uiUpdateTimer.Start();
         }
         else
         {
-            _logger.LogError("Failed to initialize");
+            _logger.LogError("Failed to start runtime");
         }
 
         UpdateUI(null, EventArgs.Empty);
     }
 
-    private void OnColorChanged(RgbColor color) { }
-
-    private void OnEffectChanged(KeyboardEffect effect)
+    private void PollColor(object? sender, EventArgs e)
     {
-        _logger.LogInfo($"Effect: {effect}");
+        if (_runtime == null || !_runtime.IsRunning) return;
+
+        if (_openRgb != null && _openRgb.IsConnected)
+        {
+            var (r, g, b) = _openRgb.GetCurrentColor();
+            var color = new RgbColor(r, g, b);
+            var mode = _openRgb.GetActiveMode() ?? "Static";
+            _runtime.Lighting.NotifyColorChanged(color);
+            _runtime.Lighting.NotifyEffectChanged(mode);
+        }
+        else if (_mock != null && _mock.IsConnected)
+        {
+            var (r, g, b) = _mock.GetCurrentColor();
+            var color = new RgbColor(r, g, b);
+            _runtime.Lighting.NotifyColorChanged(color);
+        }
     }
 
     private void UpdateUI(object? sender, EventArgs e)
     {
-        var color = _state.CurrentColor;
-        var theme = _theme.GenerateTheme(color);
+        if (_runtime == null) return;
 
-        ProviderText.Text = _state.ProviderName;
-        EffectText.Text = _state.CurrentEffect.ToString();
+        var color = _runtime.Lighting.CurrentColor;
+        var effect = _runtime.Lighting.CurrentEffect;
 
-        EffectText.Foreground = _state.CurrentEffect switch
+        ProviderText.Text = _runtime.ProviderInfo?.Name ?? "None";
+
+        // Update effect text with color coding
+        EffectText.Text = effect;
+        EffectText.Foreground = effect switch
         {
-            KeyboardEffect.Static => new SolidColorBrush(Color.FromRgb(76, 175, 80)),
-            KeyboardEffect.Breathing => new SolidColorBrush(Color.FromRgb(156, 39, 176)),
-            KeyboardEffect.ColorCycle => new SolidColorBrush(Color.FromRgb(33, 150, 243)),
-            KeyboardEffect.Strobing => new SolidColorBrush(Color.FromRgb(244, 67, 54)),
+            "Static" => new SolidColorBrush(Color.FromRgb(76, 175, 80)),
+            "Breathing" => new SolidColorBrush(Color.FromRgb(156, 39, 176)),
+            "Color Cycle" => new SolidColorBrush(Color.FromRgb(33, 150, 243)),
+            "Strobing" => new SolidColorBrush(Color.FromRgb(244, 67, 54)),
             _ => new SolidColorBrush(Color.FromRgb(158, 158, 158))
         };
 
+        // Update RGB hex text
         RgbHexText.Text = color.ToHexString();
-        ColorSwatch.Background = theme.BorderColor;
-        SyncBox.BorderBrush = theme.BorderColor;
-        SyncBoxLabel.Foreground = theme.TextAccent;
 
-        StatusText.Text = _state.IsConnected ? "CONNECTED" : "DISCONNECTED";
-        StatusText.Foreground = _state.IsConnected
+        // Update color swatch
+        var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
+        ColorSwatch.Background = brush;
+
+        // Update SYNC BOX border
+        SyncBox.BorderBrush = brush;
+
+        // Text contrast
+        double brightness = (color.R * 299 + color.G * 587 + color.B * 114) / 1000.0;
+        SyncBoxLabel.Foreground = brightness > 128
+            ? new SolidColorBrush(Colors.Black)
+            : new SolidColorBrush(Colors.White);
+
+        // Status
+        StatusText.Text = _runtime.IsRunning ? "CONNECTED" : "DISCONNECTED";
+        StatusText.Foreground = _runtime.IsRunning
             ? new SolidColorBrush(Color.FromRgb(76, 175, 80))
             : new SolidColorBrush(Color.FromRgb(244, 67, 54));
     }
 
-    private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _logger.LogInfo("Closing...");
         _uiUpdateTimer.Stop();
-        _manager.Dispose();
+        _pollTimer.Stop();
+        if (_runtime != null)
+            await _runtime.StopAsync();
         _logger.Dispose();
     }
 }

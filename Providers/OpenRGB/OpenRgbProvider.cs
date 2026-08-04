@@ -1,0 +1,178 @@
+using HardwareContext.Runtime.Contracts;
+using HardwareContext.Runtime.Core;
+using HardwareContext.Runtime.Models;
+using OpenRGB.NET;
+using OpenRGB.NET.Enums;
+
+namespace HardwareContext.Runtime.Providers.OpenRGB;
+
+public class OpenRgbProvider : IProvider
+{
+    private const string Host = "127.0.0.1";
+    private const int Port = 6742;
+    private const int KeyboardType = 19;
+
+    private OpenRGBClient? _client;
+    private int _deviceIndex = -1;
+    private string? _activeModeName;
+    private string[] _availableModes = Array.Empty<string>();
+
+    public string Name => "OpenRGB";
+    public string Version => "1.0.0";
+    public ProviderState State { get; private set; } = ProviderState.Uninitialized;
+
+    public async Task InitializeAsync()
+    {
+        State = ProviderState.Initializing;
+        try
+        {
+            _client = new OpenRGBClient(Host, Port);
+            _client.Connect();
+            State = ProviderState.Connected;
+        }
+        catch (Exception ex)
+        {
+            State = ProviderState.Failed;
+            throw new InvalidOperationException($"Failed to connect to OpenRGB at {Host}:{Port}", ex);
+        }
+    }
+
+    public Task<IReadOnlyList<DeviceInfo>> DiscoverAsync()
+    {
+        State = ProviderState.Discovering;
+        var devices = new List<DeviceInfo>();
+
+        if (_client == null)
+            return Task.FromResult<IReadOnlyList<DeviceInfo>>(devices);
+
+        var deviceCount = _client.GetControllerCount();
+        for (int i = 0; i < deviceCount; i++)
+        {
+            var controller = _client.GetControllerData(i);
+            if (controller.Type == OpenRGBDeviceType.Keyboard || (int)controller.Type == KeyboardType)
+            {
+                _deviceIndex = i;
+                _activeModeName = controller.ActiveMode >= 0 && controller.ActiveMode < controller.Modes.Length
+                    ? controller.Modes[controller.ActiveMode].Name
+                    : "Unknown";
+                _availableModes = controller.Modes.Select(m => m.Name).ToArray();
+            }
+
+            devices.Add(new DeviceInfo
+            {
+                Id = i.ToString(),
+                Name = controller.Name,
+                Type = controller.Type.ToString(),
+                TypeCode = (int)controller.Type,
+                Provider = Name,
+                LedCount = controller.Leds.Length,
+                ZoneCount = controller.Zones.Length,
+                ModeCount = controller.Modes.Length,
+                Location = controller.Location
+            });
+        }
+
+        State = ProviderState.Connected;
+        return Task.FromResult<IReadOnlyList<DeviceInfo>>(devices);
+    }
+
+    public Task<IContext> GetContextAsync()
+    {
+        var context = new RuntimeContext
+        {
+            Provider = new ProviderInfo { Name = Name, Version = Version },
+            Devices = Array.Empty<DeviceInfo>(),
+            Capabilities = new CapabilityInfo
+            {
+                ProviderName = Name,
+                CanReadColor = true,
+                CanWriteColor = true,
+                SupportsEffects = true,
+                SupportsEvents = false,
+                SupportsPerKey = false,
+                CanReadBrightness = false,
+                LatencyMs = 4
+            },
+            Quality = new QualityInfo
+            {
+                Level = QualityLevel.Realtime,
+                Confidence = 100,
+                LatencyMs = 4,
+                Description = "Direct TCP connection to OpenRGB SDK server"
+            },
+            Lighting = new LightingContext()
+        };
+
+        return Task.FromResult<IContext>(context);
+    }
+
+    public Task<CapabilityInfo> GetCapabilitiesAsync()
+    {
+        return Task.FromResult(new CapabilityInfo
+        {
+            ProviderName = Name,
+            CanReadColor = true,
+            CanWriteColor = true,
+            SupportsEffects = true,
+            SupportsEvents = false,
+            SupportsPerKey = false,
+            CanReadBrightness = false,
+            LatencyMs = 4
+        });
+    }
+
+    public Task<QualityInfo> GetQualityAsync()
+    {
+        return Task.FromResult(new QualityInfo
+        {
+            Level = QualityLevel.Realtime,
+            Confidence = 100,
+            LatencyMs = 4,
+            Description = "Direct TCP connection to OpenRGB SDK server"
+        });
+    }
+
+    public Task SetColorAsync(byte r, byte g, byte b)
+    {
+        if (_client == null || _deviceIndex < 0)
+            return Task.CompletedTask;
+
+        var colors = new OpenRGBColor[] { new(r, g, b) };
+        _client.UpdateLeds(_deviceIndex, colors);
+        return Task.CompletedTask;
+    }
+
+    public Task ShutdownAsync()
+    {
+        _client?.Disconnect();
+        State = ProviderState.Shutdown;
+        return Task.CompletedTask;
+    }
+
+    public bool IsConnected => State == ProviderState.Connected;
+
+    public (byte R, byte G, byte B) GetCurrentColor()
+    {
+        if (!IsConnected || _client == null || _deviceIndex < 0)
+            return (0, 0, 0);
+
+        try
+        {
+            var controller = _client.GetControllerData(_deviceIndex);
+            _activeModeName = controller.ActiveMode >= 0 && controller.ActiveMode < controller.Modes.Length
+                ? controller.Modes[controller.ActiveMode].Name
+                : "Unknown";
+
+            if (controller.Colors.Length > 0)
+            {
+                var c = controller.Colors[0];
+                return (c.Red, c.Green, c.Blue);
+            }
+        }
+        catch { }
+
+        return (0, 0, 0);
+    }
+
+    public string? GetActiveMode() => _activeModeName;
+}
