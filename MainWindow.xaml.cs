@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _uiUpdateTimer;
     private readonly DispatcherTimer _pollTimer;
     private readonly ColorSimulator _simulator = new();
+    private bool _needsReset;
 
     public MainWindow()
     {
@@ -43,22 +44,32 @@ public partial class MainWindow : Window
 
         _runtime = HardwareRuntime.Create();
 
-        // Register providers
         _openRgb = new OpenRgbProvider();
         _mock = new MockProvider();
         _runtime.RegisterProvider(_openRgb);
         _runtime.RegisterProvider(_mock);
 
-        // Start runtime
         var started = await _runtime.StartAsync();
         if (started)
         {
             _logger.LogInfo($"Runtime started. Provider: {_runtime.ProviderInfo?.Name}");
 
-            // Start JSON-RPC WebSocket server
             _jsonRpc = new JsonRpcServer(_runtime, 9245);
             await _jsonRpc.StartAsync();
             _logger.LogInfo("JSON-RPC server started on port 9245");
+
+            // Force-reset the keyboard if it is in a dynamic effect mode
+            if (_openRgb != null && _openRgb.IsConnected)
+            {
+                var mode = _openRgb.GetActiveMode() ?? "";
+                if (mode.Contains("Cycle") || mode.Contains("Breathing") || mode.Contains("Strobing"))
+                {
+                    _logger.LogInfo($"Dynamic mode '{mode}' detected at startup - forcing reset");
+                    await _openRgb.SetColorAsync(0, 0, 0);
+                    await Task.Delay(500);
+                    _needsReset = true;
+                }
+            }
 
             _pollTimer.Start();
             _uiUpdateTimer.Start();
@@ -81,8 +92,8 @@ public partial class MainWindow : Window
             var baseColor = new RgbColor(r, g, b);
             var mode = _openRgb.GetActiveMode() ?? "Static";
 
-            // Simulate color for dynamic effects (hardware buffer doesn't change)
-            var simulatedColor = _simulator.Simulate(mode, baseColor);
+            var simulatedColor = _simulator.Simulate(mode, baseColor, _needsReset);
+            _needsReset = false;
 
             _runtime.Lighting.NotifyColorChanged(simulatedColor);
             _runtime.Lighting.NotifyEffectChanged(mode);
