@@ -57,9 +57,18 @@ public partial class MainWindow : Window
         {
             _logger.LogInfo($"Runtime started. Provider: {_runtime.ProviderInfo?.Name}");
 
-            _router.SetKeyboard(_openRgb);
-            _router.AddOutput(OnFrame);
+            // Only set keyboard output if OpenRGB actually connected
+            if (_openRgb != null && _openRgb.IsConnected)
+            {
+                _router.SetKeyboard(_openRgb);
+                _logger.LogInfo("Keyboard output: OpenRGB connected");
+            }
+            else
+            {
+                _logger.LogWarning("Keyboard output: OpenRGB not connected - keyboard writes disabled");
+            }
 
+            _router.AddOutput(OnFrame);
             _renderer.SwitchTo(_currentEffect, speed: 6.0);
 
             _jsonRpc = new JsonRpcServer(_runtime, 9245);

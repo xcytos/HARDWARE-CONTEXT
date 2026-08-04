@@ -134,11 +134,22 @@ public class OpenRgbProvider : IProvider
 
     public Task SetColorAsync(byte r, byte g, byte b)
     {
-        if (_client == null || _deviceIndex < 0)
+        if (_deviceIndex < 0)
             return Task.CompletedTask;
 
-        var colors = new OpenRGBColor[] { new(r, g, b) };
-        _client.UpdateLeds(_deviceIndex, colors);
+        try
+        {
+            var writeClient = new OpenRGBClient(Host, Port);
+            writeClient.Connect();
+
+            var colors = new OpenRGBColor[] { new(r, g, b) };
+            writeClient.UpdateLeds(_deviceIndex, colors);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"SetColorAsync failed: {ex.Message}");
+        }
+
         return Task.CompletedTask;
     }
 
