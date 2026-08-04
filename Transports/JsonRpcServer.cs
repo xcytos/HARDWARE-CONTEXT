@@ -115,17 +115,18 @@ public class JsonRpcServer
 
     private async Task<string> ProcessMessage(string json)
     {
+        JsonRpcRequest? request = null;
         try
         {
-            var request = JsonSerializer.Deserialize<JsonRpcRequest>(json);
+            request = JsonSerializer.Deserialize<JsonRpcRequest>(json);
             if (request == null) return ErrorResponse(null, -32700, "Parse error");
 
             var result = await HandleMethod(request.Method, request.Params);
             return ResultResponse(request.Id, result);
         }
-        catch
+        catch (Exception ex)
         {
-            return ErrorResponse(null, -32603, "Internal error");
+            return ErrorResponse(request?.Id, -32603, ex.Message);
         }
     }
 
@@ -156,8 +157,17 @@ public class JsonRpcServer
                 });
 
             case "getCapabilities":
-                return _runtime.Capabilities?.ToDictionary()
-                    ?? new Dictionary<string, object>();
+                return new
+                {
+                    provider = _runtime.Capabilities?.ProviderName ?? "unknown",
+                    readColor = _runtime.Capabilities?.CanReadColor ?? false,
+                    writeColor = _runtime.Capabilities?.CanWriteColor ?? false,
+                    effects = _runtime.Capabilities?.SupportsEffects ?? false,
+                    events = _runtime.Capabilities?.SupportsEvents ?? false,
+                    perKey = _runtime.Capabilities?.SupportsPerKey ?? false,
+                    brightness = _runtime.Capabilities?.CanReadBrightness ?? false,
+                    latencyMs = _runtime.Capabilities?.LatencyMs ?? 0
+                };
 
             case "getQuality":
                 return new
