@@ -2,12 +2,12 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using HardwareContext.Runtime.Core;
+using HardwareContext.Runtime.Effects;
 using HardwareContext.Runtime.Models;
 using HardwareContext.Runtime.Providers.OpenRGB;
 using HardwareContext.Runtime.Providers.Mock;
 using HardwareContext.Runtime.Transports;
 using RGBSync.Logger;
-using RGBSync.Theme;
 
 namespace RGBSync;
 
@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     private readonly FileLogger _logger;
     private readonly DispatcherTimer _uiUpdateTimer;
     private readonly DispatcherTimer _pollTimer;
-    private ThemeEngine? _theme;
+    private readonly ColorSimulator _simulator = new();
 
     public MainWindow()
     {
@@ -78,9 +78,13 @@ public partial class MainWindow : Window
         if (_openRgb != null && _openRgb.IsConnected)
         {
             var (r, g, b) = _openRgb.GetCurrentColor();
-            var color = new RgbColor(r, g, b);
+            var baseColor = new RgbColor(r, g, b);
             var mode = _openRgb.GetActiveMode() ?? "Static";
-            _runtime.Lighting.NotifyColorChanged(color);
+
+            // Simulate color for dynamic effects (hardware buffer doesn't change)
+            var simulatedColor = _simulator.Simulate(mode, baseColor);
+
+            _runtime.Lighting.NotifyColorChanged(simulatedColor);
             _runtime.Lighting.NotifyEffectChanged(mode);
         }
         else if (_mock != null && _mock.IsConnected)
