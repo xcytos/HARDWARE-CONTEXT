@@ -1,15 +1,16 @@
-using HardwareContext.Runtime.Models;
-
 namespace HardwareContext.Runtime.Effects;
 
 public class PulseEffect : ILightingEffect
 {
     public string Name => "Pulse";
-    public RgbColor GetColor(TimeSpan elapsed, double speed, RgbColor[]? colors)
+
+    public LightingFrame RenderFrame(FrameContext ctx)
     {
-        var c = colors is { Length: > 0 } ? colors[0] : new RgbColor(255, 255, 255);
-        var phase = (elapsed.TotalSeconds % speed) / speed;
-        var b = phase < 0.15 ? phase / 0.15 : 0;
-        return new RgbColor((byte)(c.R * b), (byte)(c.G * b), (byte)(c.B * b));
+        var r = ctx.Colors is { Length: >= 3 } ? ctx.Colors[0] : (byte)255;
+        var g = ctx.Colors is { Length: >= 3 } ? ctx.Colors[1] : (byte)255;
+        var b = ctx.Colors is { Length: >= 3 } ? ctx.Colors[2] : (byte)255;
+        var phase = (ctx.Elapsed.TotalSeconds % ctx.Speed) / ctx.Speed;
+        var brightness = phase < 0.15 ? phase / 0.15 : 0;
+        return new LightingFrame { R = (byte)(r * brightness), G = (byte)(g * brightness), B = (byte)(b * brightness), EffectName = Name, Brightness = brightness, Elapsed = ctx.Elapsed };
     }
 }

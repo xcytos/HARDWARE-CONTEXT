@@ -18,20 +18,24 @@ public partial class MainWindow : Window
     private MockProvider? _mock;
     private JsonRpcServer? _jsonRpc;
     private readonly FileLogger _logger;
-    private readonly DispatcherTimer _uiUpdateTimer;
-    private readonly DispatcherTimer _tickTimer;
-    private readonly EffectEngine _engine = new();
+    private readonly DispatcherTimer _uiTimer;
+    private readonly DispatcherTimer _renderTimer;
+    private readonly FrameClock _clock = new(20);
+    private readonly OutputRouter _router = new();
+    private readonly LightingRenderer _renderer;
 
     public MainWindow()
     {
         InitializeComponent();
 
+        _renderer = new LightingRenderer(_clock, _router);
         _logger = new FileLogger();
-        _uiUpdateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
-        _uiUpdateTimer.Tick += UpdateUI;
 
-        _tickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-        _tickTimer.Tick += Tick;
+        _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _uiTimer.Tick += UpdateUI;
+
+        _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _renderTimer.Tick += Render;
 
         Loaded += OnLoaded;
         Closing += OnClosing;
@@ -42,7 +46,6 @@ public partial class MainWindow : Window
         _logger.LogInfo("Application starting...");
 
         _runtime = HardwareRuntime.Create();
-
         _openRgb = new OpenRgbProvider();
         _mock = new MockProvider();
         _runtime.RegisterProvider(_openRgb);
@@ -53,15 +56,17 @@ public partial class MainWindow : Window
         {
             _logger.LogInfo($"Runtime started. Provider: {_runtime.ProviderInfo?.Name}");
 
-            _engine.SetProvider(_openRgb);
-            _engine.SetEffect("colorcycle", speed: 6.0);
+            _router.SetKeyboard(_openRgb);
+            _router.AddOutput(OnFrame);
+
+            _renderer.SwitchTo("colorcycle", speed: 6.0);
 
             _jsonRpc = new JsonRpcServer(_runtime, 9245);
             await _jsonRpc.StartAsync();
             _logger.LogInfo("JSON-RPC server started on port 9245");
 
-            _tickTimer.Start();
-            _uiUpdateTimer.Start();
+            _renderTimer.Start();
+            _uiTimer.Start();
         }
         else
         {
@@ -71,19 +76,18 @@ public partial class MainWindow : Window
         UpdateUI(null, EventArgs.Empty);
     }
 
-    private void Tick(object? sender, EventArgs e)
+    private void OnFrame(LightingFrame frame)
+    {
+        var color = new RgbColor(frame.R, frame.G, frame.B);
+        _runtime?.Lighting.NotifyColorChanged(color);
+        _runtime?.Lighting.NotifyEffectChanged(frame.EffectName);
+    }
+
+    private void Render(object? sender, EventArgs e)
     {
         if (_runtime == null || !_runtime.IsRunning) return;
-        try
-        {
-            var (color, effect) = _engine.Tick();
-            _runtime.Lighting.NotifyColorChanged(color);
-            _runtime.Lighting.NotifyEffectChanged(effect);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError($"Tick error: {ex.Message}");
-        }
+        try { _renderer.Render(); }
+        catch (Exception ex) { _logger.LogError($"Render: {ex.Message}"); }
     }
 
     private void UpdateUI(object? sender, EventArgs e)
@@ -93,7 +97,7 @@ public partial class MainWindow : Window
         var color = _runtime.Lighting.CurrentColor;
         var effect = _runtime.Lighting.CurrentEffect;
 
-        ProviderText.Text = "Effect Engine";
+        ProviderText.Text = "Lighting Renderer";
         EffectText.Text = effect;
         EffectText.Foreground = effect switch
         {
@@ -125,12 +129,10 @@ public partial class MainWindow : Window
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _logger.LogInfo("Closing...");
-        _uiUpdateTimer.Stop();
-        _tickTimer.Stop();
-        if (_jsonRpc != null)
-            await _jsonRpc.StopAsync();
-        if (_runtime != null)
-            await _runtime.StopAsync();
+        _uiTimer.Stop();
+        _renderTimer.Stop();
+        if (_jsonRpc != null) await _jsonRpc.StopAsync();
+        if (_runtime != null) await _runtime.StopAsync();
         _logger.Dispose();
     }
 }

@@ -1,9 +1,14 @@
-using HardwareContext.Runtime.Models;
-
 namespace HardwareContext.Runtime.Effects;
 
 public interface ILightingEffect
 {
     string Name { get; }
-    RgbColor GetColor(TimeSpan elapsed, double speed, RgbColor[]? colors);
+    LightingFrame RenderFrame(FrameContext ctx);
+}
+
+public struct FrameContext
+{
+    public TimeSpan Elapsed { get; set; }
+    public double Speed { get; set; }
+    public byte[]? Colors { get; set; }
 }
