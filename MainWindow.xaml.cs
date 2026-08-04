@@ -84,7 +84,7 @@ public partial class MainWindow : Window
         _currentEffect = btn.Content.ToString()!.ToLowerInvariant();
         _renderer.SwitchTo(_currentEffect, speed: SpeedSlider.Value);
         HighlightEffect();
-        _logger.LogInfo($"Effect: {_currentEffect}, Speed: {SpeedSlider.Value:F1}s");
+        _logger.LogInfo($"Effect clicked: {_currentEffect}, Switching to: {_renderer.CurrentEffect}");
     }
 
     private void OnColorClick(object sender, RoutedEventArgs e)

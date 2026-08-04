@@ -31,10 +31,16 @@ public class LightingRenderer
 
     public void SwitchTo(string name, double speed = 6.0)
     {
-        if (_renderers.TryGetValue(name.ToLowerInvariant(), out var effect))
+        var key = name.ToLowerInvariant();
+        if (_renderers.TryGetValue(key, out var effect))
         {
             _current = effect;
             _speed = speed;
+            System.Diagnostics.Debug.WriteLine($"Switched to: {effect.Name} (speed: {speed}s)");
+        }
+        else
+        {
+            System.Diagnostics.Debug.WriteLine($"Effect not found: '{key}'. Available: {string.Join(", ", _renderers.Keys)}");
         }
     }
 
