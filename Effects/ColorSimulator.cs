@@ -48,7 +48,7 @@ public class ColorSimulator
         if (mode.ToLowerInvariant() == "color cycle")
         {
             var hue = RgbToHue(color);
-            _timeOffset = hue / 36.0;
+            _timeOffset = hue / 60.0;
             _cycleStart = DateTime.Now;
         }
         else if (mode.ToLowerInvariant() == "breathing")
@@ -79,7 +79,7 @@ public class ColorSimulator
 
     private static RgbColor Cycle(double t)
     {
-        var hue = ((t * 36) % 360 + 360) % 360;
+        var hue = ((t * 60) % 360 + 360) % 360;
         return HslToRgb(hue, 1.0, 0.5);
     }
 
