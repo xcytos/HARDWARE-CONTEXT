@@ -19,9 +19,8 @@ public partial class MainWindow : Window
     private JsonRpcServer? _jsonRpc;
     private readonly FileLogger _logger;
     private readonly DispatcherTimer _uiUpdateTimer;
-    private readonly DispatcherTimer _pollTimer;
-    private readonly ColorSimulator _simulator = new();
-    private bool _needsReset;
+    private readonly DispatcherTimer _tickTimer;
+    private readonly EffectEngine _engine = new();
 
     public MainWindow()
     {
@@ -31,8 +30,8 @@ public partial class MainWindow : Window
         _uiUpdateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         _uiUpdateTimer.Tick += UpdateUI;
 
-        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        _pollTimer.Tick += PollColor;
+        _tickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _tickTimer.Tick += Tick;
 
         Loaded += OnLoaded;
         Closing += OnClosing;
@@ -54,24 +53,14 @@ public partial class MainWindow : Window
         {
             _logger.LogInfo($"Runtime started. Provider: {_runtime.ProviderInfo?.Name}");
 
+            _engine.SetProvider(_openRgb);
+            _engine.SetEffect("colorcycle", speed: 6.0);
+
             _jsonRpc = new JsonRpcServer(_runtime, 9245);
             await _jsonRpc.StartAsync();
             _logger.LogInfo("JSON-RPC server started on port 9245");
 
-            // Force-reset the keyboard if it is in a dynamic effect mode
-            if (_openRgb != null && _openRgb.IsConnected)
-            {
-                var mode = _openRgb.GetActiveMode() ?? "";
-                if (mode.Contains("Cycle") || mode.Contains("Breathing") || mode.Contains("Strobing"))
-                {
-                    _logger.LogInfo($"Dynamic mode '{mode}' detected at startup - forcing reset");
-                    await _openRgb.SetColorAsync(0, 0, 0);
-                    await Task.Delay(500);
-                    _needsReset = true;
-                }
-            }
-
-            _pollTimer.Start();
+            _tickTimer.Start();
             _uiUpdateTimer.Start();
         }
         else
@@ -82,27 +71,18 @@ public partial class MainWindow : Window
         UpdateUI(null, EventArgs.Empty);
     }
 
-    private void PollColor(object? sender, EventArgs e)
+    private void Tick(object? sender, EventArgs e)
     {
         if (_runtime == null || !_runtime.IsRunning) return;
-
-        if (_openRgb != null && _openRgb.IsConnected)
+        try
         {
-            var (r, g, b) = _openRgb.GetCurrentColor();
-            var baseColor = new RgbColor(r, g, b);
-            var mode = _openRgb.GetActiveMode() ?? "Static";
-
-            var simulatedColor = _simulator.Simulate(mode, baseColor, _needsReset);
-            _needsReset = false;
-
-            _runtime.Lighting.NotifyColorChanged(simulatedColor);
-            _runtime.Lighting.NotifyEffectChanged(mode);
-        }
-        else if (_mock != null && _mock.IsConnected)
-        {
-            var (r, g, b) = _mock.GetCurrentColor();
-            var color = new RgbColor(r, g, b);
+            var (color, effect) = _engine.Tick();
             _runtime.Lighting.NotifyColorChanged(color);
+            _runtime.Lighting.NotifyEffectChanged(effect);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError($"Tick error: {ex.Message}");
         }
     }
 
@@ -113,36 +93,29 @@ public partial class MainWindow : Window
         var color = _runtime.Lighting.CurrentColor;
         var effect = _runtime.Lighting.CurrentEffect;
 
-        ProviderText.Text = _runtime.ProviderInfo?.Name ?? "None";
-
-        // Update effect text with color coding
+        ProviderText.Text = "Effect Engine";
         EffectText.Text = effect;
         EffectText.Foreground = effect switch
         {
             "Static" => new SolidColorBrush(Color.FromRgb(76, 175, 80)),
             "Breathing" => new SolidColorBrush(Color.FromRgb(156, 39, 176)),
-            "Color Cycle" => new SolidColorBrush(Color.FromRgb(33, 150, 243)),
-            "Strobing" => new SolidColorBrush(Color.FromRgb(244, 67, 54)),
+            "ColorCycle" => new SolidColorBrush(Color.FromRgb(33, 150, 243)),
+            "Pulse" => new SolidColorBrush(Color.FromRgb(255, 152, 0)),
+            "Rainbow" => new SolidColorBrush(Color.FromRgb(0, 188, 212)),
             _ => new SolidColorBrush(Color.FromRgb(158, 158, 158))
         };
 
-        // Update RGB hex text
         RgbHexText.Text = color.ToHexString();
 
-        // Update color swatch
         var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
         ColorSwatch.Background = brush;
-
-        // Update SYNC BOX border
         SyncBox.BorderBrush = brush;
 
-        // Text contrast
         double brightness = (color.R * 299 + color.G * 587 + color.B * 114) / 1000.0;
         SyncBoxLabel.Foreground = brightness > 128
             ? new SolidColorBrush(Colors.Black)
             : new SolidColorBrush(Colors.White);
 
-        // Status
         StatusText.Text = _runtime.IsRunning ? "CONNECTED" : "DISCONNECTED";
         StatusText.Foreground = _runtime.IsRunning
             ? new SolidColorBrush(Color.FromRgb(76, 175, 80))
@@ -153,7 +126,7 @@ public partial class MainWindow : Window
     {
         _logger.LogInfo("Closing...");
         _uiUpdateTimer.Stop();
-        _pollTimer.Stop();
+        _tickTimer.Stop();
         if (_jsonRpc != null)
             await _jsonRpc.StopAsync();
         if (_runtime != null)
