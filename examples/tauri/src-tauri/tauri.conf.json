@@ -1,0 +1,28 @@
+{
+    "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/config.schema.json",
+    "productName": "hardware-context-tauri",
+    "version": "0.1.0",
+    "identifier": "com.hardwarecontext.tauri",
+    "build": {
+        "frontendDist": ".."
+    },
+    "app": {
+        "title": "Keyboard Sync Demo",
+        "windows": [
+            {
+                "title": "Keyboard Sync Demo",
+                "width": 400,
+                "height": 520,
+                "resizable": false,
+                "center": true
+            }
+        ],
+        "security": {
+            "csp": null
+        }
+    },
+    "bundle": {
+        "active": true,
+        "targets": "all"
+    }
+}

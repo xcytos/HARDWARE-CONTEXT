@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { background: #1a1a2e; color: white; font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        body { background: #1a1a2e; color: white; font-family: -apple-system, BlinkMacSystemFont, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
         .app { text-align: center; padding: 40px; }
         h1 { font-size: 24px; margin-bottom: 20px; }
         .provider { font-size: 14px; color: #888; margin-bottom: 10px; }
@@ -30,47 +30,54 @@
         <div id="status" class="status">CONNECTING...</div>
     </div>
 
-    <script type="module">
-        import { HardwareRuntimeClient } from '../../sdk/typescript/index.ts';
+    <script>
+    class HardwareRuntimeClient {
+        constructor(port = 9245) { this.url = `ws://localhost:${port}`; this.ws = null; this.handlers = new Map(); this.pending = new Map(); this.messageId = 0; }
+        async connect() { return new Promise((resolve, reject) => { this.ws = new WebSocket(this.url); this.ws.onopen = resolve; this.ws.onerror = () => reject(new Error('Connection failed')); this.ws.onmessage = (e) => this._handle(e.data); this.ws.onclose = () => this._emit('disconnected', {}); }); }
+        _handle(data) { const msg = JSON.parse(data); if (msg.id !== undefined) { const p = this.pending.get(msg.id); if (p) { this.pending.delete(msg.id); msg.error ? p.reject(msg.error) : p.resolve(msg.result); } } if (msg.method) this._emit(msg.method, msg.params || {}); }
+        async _call(method, params) { const id = ++this.messageId; return new Promise((resolve, reject) => { this.pending.set(id, { resolve, reject }); this.ws.send(JSON.stringify({ jsonrpc: '2.0', method, params, id })); }); }
+        on(event, handler) { if (!this.handlers.has(event)) this.handlers.set(event, []); this.handlers.get(event).push(handler); }
+        _emit(event, data) { const h = this.handlers.get(event); if (h) h.forEach(fn => fn(data)); }
+        async getColor() { return this._call('getColor'); }
+        async getEffect() { return this._call('getEffect'); }
+        async getProvider() { return this._call('getProvider'); }
+        async subscribe() { await this._call('subscribe'); }
+        onColorChanged(fn) { this.on('colorChanged', fn); }
+        onEffectChanged(fn) { this.on('effectChanged', fn); }
+        disconnect() { this.ws?.close(); }
+    }
 
-        const provider = document.getElementById('provider');
-        const effect = document.getElementById('effect');
-        const rgb = document.getElementById('rgb');
-        const swatch = document.getElementById('swatch');
-        const syncbox = document.getElementById('syncbox');
-        const syncboxText = document.getElementById('syncboxText');
-        const status = document.getElementById('status');
+    const provider = document.getElementById('provider');
+    const effect = document.getElementById('effect');
+    const rgb = document.getElementById('rgb');
+    const swatch = document.getElementById('swatch');
+    const syncbox = document.getElementById('syncbox');
+    const syncboxText = document.getElementById('syncboxText');
+    const status = document.getElementById('status');
 
-        async function start() {
-            const client = new HardwareRuntimeClient(9245);
-            try {
-                await client.connect();
-                await client.subscribe();
-
-                const p = await client.getProvider();
-                provider.textContent = `Provider: ${p.name}`;
-                status.textContent = 'CONNECTED';
-                status.style.color = '#4CAF50';
-
-                client.onColorChanged((color) => {
-                    rgb.textContent = color.hex;
-                    swatch.style.background = color.hex;
-                    syncbox.style.borderColor = color.hex;
-                    const brightness = (color.r * 299 + color.g * 587 + color.b * 114) / 1000;
-                    syncboxText.style.color = brightness > 128 ? '#000' : '#fff';
-                });
-
-                client.onEffectChanged((e) => {
-                    effect.textContent = `Detected Effect: ${e.effect}`;
-                });
-
-            } catch (err) {
-                provider.textContent = 'Not connected';
-                status.textContent = 'DISCONNECTED';
-                status.style.color = '#F44336';
-            }
+    async function start() {
+        const client = new HardwareRuntimeClient(9245);
+        try {
+            await client.connect();
+            await client.subscribe();
+            const p = await client.getProvider();
+            provider.textContent = `Provider: ${p.name}`;
+            status.textContent = 'CONNECTED';
+            status.style.color = '#4CAF50';
+            client.onColorChanged((color) => {
+                rgb.textContent = color.hex;
+                swatch.style.background = color.hex;
+                syncbox.style.borderColor = color.hex;
+                syncboxText.style.color = (color.r * 299 + color.g * 587 + color.b * 114) / 1000 > 128 ? '#000' : '#fff';
+            });
+            client.onEffectChanged((e) => { effect.textContent = `Detected Effect: ${e.effect}`; });
+        } catch (err) {
+            provider.textContent = 'Not connected';
+            status.textContent = 'DISCONNECTED';
+            status.style.color = '#F44336';
         }
-        start();
+    }
+    start();
     </script>
 </body>
 </html>
