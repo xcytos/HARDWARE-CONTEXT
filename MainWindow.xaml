@@ -1,0 +1,113 @@
+<Window x:Class="RGBSync.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Keyboard Sync Demo" 
+        Height="520" 
+        Width="400"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="#1a1a2e">
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <TextBlock Grid.Row="0" 
+                   Text="Keyboard Sync Demo" 
+                   FontSize="24" 
+                   FontWeight="Bold"
+                   Foreground="White"
+                   HorizontalAlignment="Center"
+                   Margin="0,0,0,15"/>
+
+        <!-- Current Provider -->
+        <StackPanel Grid.Row="1" Margin="0,0,0,10">
+            <TextBlock Text="Current Provider" 
+                       FontSize="11" 
+                       Foreground="#888"
+                       HorizontalAlignment="Center"/>
+            <TextBlock x:Name="ProviderText" 
+                       Text="OpenRGB" 
+                       FontSize="16" 
+                       FontWeight="SemiBold"
+                       Foreground="White"
+                       HorizontalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- Detected Effect -->
+        <StackPanel Grid.Row="2" Margin="0,0,0,10">
+            <TextBlock Text="Detected Effect" 
+                       FontSize="11" 
+                       Foreground="#888"
+                       HorizontalAlignment="Center"/>
+            <TextBlock x:Name="EffectText" 
+                       Text="Static" 
+                       FontSize="14" 
+                       FontWeight="SemiBold"
+                       Foreground="#4FC3F7"
+                       HorizontalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- RGB Display -->
+        <StackPanel Grid.Row="3" Margin="0,0,0,10">
+            <TextBlock Text="RGB" 
+                       FontSize="11" 
+                       Foreground="#888"
+                       HorizontalAlignment="Center"/>
+            <TextBlock x:Name="RgbHexText" 
+                       Text="#000000" 
+                       FontSize="20"
+                       FontWeight="Bold"
+                       Foreground="White"
+                       HorizontalAlignment="Center"/>
+            <Border x:Name="ColorSwatch" 
+                    Width="140" 
+                    Height="35" 
+                    CornerRadius="4"
+                    Background="Black"
+                    HorizontalAlignment="Center"
+                    Margin="0,5,0,0"/>
+        </StackPanel>
+
+        <!-- SYNC BOX -->
+        <Border Grid.Row="4" 
+                x:Name="SyncBox" 
+                BorderBrush="Black" 
+                BorderThickness="4"
+                CornerRadius="8"
+                Background="#0d0d1a"
+                Margin="0,0,0,10"
+                MinHeight="100">
+            <Grid>
+                <TextBlock x:Name="SyncBoxLabel"
+                           Text="SYNC BOX"
+                           FontSize="18"
+                           FontWeight="Bold"
+                           Foreground="#444"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <!-- Status -->
+        <StackPanel Grid.Row="5">
+            <TextBlock Text="Status" 
+                       FontSize="11" 
+                       Foreground="#888"
+                       HorizontalAlignment="Center"/>
+            <TextBlock x:Name="StatusText" 
+                       Text="CONNECTED" 
+                       FontSize="14"
+                       FontWeight="SemiBold"
+                       Foreground="#4CAF50"
+                       HorizontalAlignment="Center"/>
+        </StackPanel>
+    </Grid>
+</Window>
