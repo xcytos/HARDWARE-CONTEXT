@@ -1,3 +1,5 @@
+using System.Net.Sockets;
+using System.Text;
 using HardwareContext.Runtime.Contracts;
 using HardwareContext.Runtime.Core;
 using HardwareContext.Runtime.Models;
@@ -16,6 +18,7 @@ public class OpenRgbProvider : IProvider
     private int _deviceIndex = -1;
     private string? _activeModeName;
     private string[] _availableModes = Array.Empty<string>();
+    private bool _customModeSet;
 
     public string Name => "OpenRGB";
     public string Version => "1.0.0";
@@ -28,6 +31,9 @@ public class OpenRgbProvider : IProvider
         {
             _client = new OpenRGBClient(Host, Port);
             _client.Connect();
+
+            SetCustomModeRaw();
+
             State = ProviderState.Connected;
         }
         catch (Exception ex)
@@ -134,28 +140,78 @@ public class OpenRgbProvider : IProvider
 
     public Task SetColorAsync(byte r, byte g, byte b)
     {
-        if (_deviceIndex < 0)
+        if (_deviceIndex < 0 || State != ProviderState.Connected)
             return Task.CompletedTask;
 
         try
         {
-            var writeClient = new OpenRGBClient(Host, Port);
-            writeClient.Connect();
-
-            var colors = new OpenRGBColor[] { new(r, g, b) };
-            writeClient.UpdateLeds(_deviceIndex, colors);
+            if (!_customModeSet)
+            {
+                SetCustomModeRaw();
+                _customModeSet = true;
+            }
+            WriteSingleLedRaw(r, g, b);
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"SetColorAsync failed: {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"Write failed: {ex.Message}");
+            _customModeSet = false;
         }
 
         return Task.CompletedTask;
     }
 
+    private void SetCustomModeRaw()
+    {
+        try
+        {
+            using var tcp = new TcpClient(Host, Port);
+            var stream = tcp.GetStream();
+            HandshakeRaw(stream);
+            SendRaw(stream, (uint)_deviceIndex, 1100, Array.Empty<byte>());
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"SetCustomModeRaw: {ex.Message}");
+        }
+    }
+
+    private void WriteSingleLedRaw(byte r, byte g, byte b)
+    {
+        using var tcp = new TcpClient(Host, Port);
+        var stream = tcp.GetStream();
+        HandshakeRaw(stream);
+
+        var payload = new byte[8];
+        BitConverter.GetBytes((uint)0).CopyTo(payload, 0);
+        payload[4] = r;
+        payload[5] = g;
+        payload[6] = b;
+
+        SendRaw(stream, (uint)_deviceIndex, 1052, payload);
+    }
+
+    private static void HandshakeRaw(NetworkStream stream)
+    {
+        SendRaw(stream, 0, 52, BitConverter.GetBytes((uint)0x00010001));
+        SendRaw(stream, 0, 50, Encoding.UTF8.GetBytes("RGBSync\0"));
+    }
+
+    private static void SendRaw(NetworkStream stream, uint deviceId, uint packetId, byte[] payload)
+    {
+        var header = new byte[16];
+        Encoding.ASCII.GetBytes("ORGB").CopyTo(header, 0);
+        BitConverter.GetBytes(deviceId).CopyTo(header, 4);
+        BitConverter.GetBytes(packetId).CopyTo(header, 8);
+        BitConverter.GetBytes(payload.Length).CopyTo(header, 12);
+        stream.Write(header, 0, 16);
+        if (payload.Length > 0) stream.Write(payload, 0, payload.Length);
+    }
+
     public Task ShutdownAsync()
     {
         _client?.Disconnect();
+        _customModeSet = false;
         State = ProviderState.Shutdown;
         return Task.CompletedTask;
     }
