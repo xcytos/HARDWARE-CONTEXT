@@ -4,11 +4,20 @@ namespace HardwareContext.Runtime.Effects;
 
 public class ColorSimulator
 {
-    private readonly DateTime _startTime = DateTime.Now;
+    private double _timeOffset;
+    private string _lastMode = "static";
+    private RgbColor _lastBaseColor;
 
     public RgbColor Simulate(string mode, RgbColor baseColor)
     {
-        var elapsed = (DateTime.Now - _startTime).TotalSeconds;
+        var elapsed = DateTime.Now.TimeOfDay.TotalSeconds + _timeOffset;
+
+        if (mode != _lastMode)
+        {
+            SyncOffset(mode, baseColor, elapsed);
+            _lastMode = mode;
+            _lastBaseColor = baseColor;
+        }
 
         return mode.ToLowerInvariant() switch
         {
@@ -20,9 +29,45 @@ public class ColorSimulator
         };
     }
 
+    private void SyncOffset(string mode, RgbColor color, double currentTime)
+    {
+        if (mode.ToLowerInvariant() == "color cycle")
+        {
+            var hue = RgbToHue(color);
+            var targetTime = hue / 72.0;
+            _timeOffset = targetTime - currentTime;
+        }
+        else if (mode.ToLowerInvariant() == "breathing")
+        {
+            var brightness = (color.R + color.G + color.B) / (3.0 * 255);
+            var phase = Math.Asin(brightness * 2 - 1);
+            var targetTime = (phase / (Math.PI * 2)) * 3.0;
+            _timeOffset = targetTime - currentTime;
+        }
+        else
+        {
+            _timeOffset = 0;
+        }
+    }
+
+    private static float RgbToHue(RgbColor c)
+    {
+        float r = c.R / 255f, g = c.G / 255f, b = c.B / 255f;
+        float max = Math.Max(r, Math.Max(g, b));
+        float min = Math.Min(r, Math.Min(g, b));
+        float delta = max - min;
+        if (delta == 0) return 0;
+
+        float hue = 60 * (max == r ? ((g - b) / delta % 6) :
+                        max == g ? ((b - r) / delta + 2) :
+                                   ((r - g) / delta + 4));
+        if (hue < 0) hue += 360;
+        return hue;
+    }
+
     private static RgbColor Cycle(double t)
     {
-        var hue = (t * 72) % 360;
+        var hue = ((t * 72) % 360 + 360) % 360;
         return HslToRgb(hue, 1.0, 0.5);
     }
 
