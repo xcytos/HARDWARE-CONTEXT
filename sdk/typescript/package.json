@@ -1,0 +1,13 @@
+{
+    "name": "@hardwarecontext/runtime",
+    "version": "0.1.0",
+    "description": "Hardware Context Runtime - TypeScript SDK",
+    "main": "index.ts",
+    "types": "index.ts",
+    "scripts": {
+        "build": "tsc",
+        "test": "echo no tests"
+    },
+    "keywords": ["hardware", "rgb", "keyboard", "synchronization"],
+    "license": "MIT"
+}

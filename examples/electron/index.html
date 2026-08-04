@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Electron - Hardware Context Demo</title>
+    <meta charset="UTF-8">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #1a1a2e; color: white; font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .app { text-align: center; padding: 40px; }
+        h1 { font-size: 24px; margin-bottom: 20px; }
+        .provider { font-size: 14px; color: #888; margin-bottom: 10px; }
+        .effect { font-size: 16px; margin-bottom: 15px; }
+        .rgb { font-size: 22px; font-weight: bold; margin-bottom: 10px; }
+        .swatch { width: 120px; height: 30px; border-radius: 4px; margin: 0 auto 15px; background: black; }
+        .syncbox { border: 4px solid black; border-radius: 8px; min-height: 100px; display: flex; align-items: center; justify-content: center; margin: 15px 0; background: #0d0d1a; }
+        .syncbox span { color: #444; font-size: 18px; font-weight: bold; }
+        .status { font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <h1>Keyboard Sync Demo</h1>
+        <div id="provider" class="provider">Connecting...</div>
+        <div id="effect" class="effect">Detected Effect: --</div>
+        <div id="rgb" class="rgb">#000000</div>
+        <div id="swatch" class="swatch"></div>
+        <div id="syncbox" class="syncbox">
+            <span id="syncboxText">SYNC BOX</span>
+        </div>
+        <div id="status" class="status">CONNECTING...</div>
+    </div>
+
+    <script type="module">
+        import { HardwareRuntimeClient } from '../../sdk/typescript/index.ts';
+
+        const provider = document.getElementById('provider');
+        const effect = document.getElementById('effect');
+        const rgb = document.getElementById('rgb');
+        const swatch = document.getElementById('swatch');
+        const syncbox = document.getElementById('syncbox');
+        const syncboxText = document.getElementById('syncboxText');
+        const status = document.getElementById('status');
+
+        async function start() {
+            const client = new HardwareRuntimeClient(9245);
+            try {
+                await client.connect();
+                await client.subscribe();
+
+                const p = await client.getProvider();
+                provider.textContent = `Provider: ${p.name}`;
+                status.textContent = 'CONNECTED';
+                status.style.color = '#4CAF50';
+
+                client.onColorChanged((color) => {
+                    rgb.textContent = color.hex;
+                    swatch.style.background = color.hex;
+                    syncbox.style.borderColor = color.hex;
+                    const brightness = (color.r * 299 + color.g * 587 + color.b * 114) / 1000;
+                    syncboxText.style.color = brightness > 128 ? '#000' : '#fff';
+                });
+
+                client.onEffectChanged((e) => {
+                    effect.textContent = `Detected Effect: ${e.effect}`;
+                });
+
+            } catch (err) {
+                provider.textContent = 'Not connected';
+                status.textContent = 'DISCONNECTED';
+                status.style.color = '#F44336';
+            }
+        }
+        start();
+    </script>
+</body>
+</html>

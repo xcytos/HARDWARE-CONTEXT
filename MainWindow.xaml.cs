@@ -5,6 +5,7 @@ using HardwareContext.Runtime.Core;
 using HardwareContext.Runtime.Models;
 using HardwareContext.Runtime.Providers.OpenRGB;
 using HardwareContext.Runtime.Providers.Mock;
+using HardwareContext.Runtime.Transports;
 using RGBSync.Logger;
 using RGBSync.Theme;
 
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
     private HardwareRuntime? _runtime;
     private OpenRgbProvider? _openRgb;
     private MockProvider? _mock;
+    private JsonRpcServer? _jsonRpc;
     private readonly FileLogger _logger;
     private readonly DispatcherTimer _uiUpdateTimer;
     private readonly DispatcherTimer _pollTimer;
@@ -52,6 +54,12 @@ public partial class MainWindow : Window
         if (started)
         {
             _logger.LogInfo($"Runtime started. Provider: {_runtime.ProviderInfo?.Name}");
+
+            // Start JSON-RPC WebSocket server
+            _jsonRpc = new JsonRpcServer(_runtime, 9245);
+            await _jsonRpc.StartAsync();
+            _logger.LogInfo("JSON-RPC server started on port 9245");
+
             _pollTimer.Start();
             _uiUpdateTimer.Start();
         }
@@ -131,6 +139,8 @@ public partial class MainWindow : Window
         _logger.LogInfo("Closing...");
         _uiUpdateTimer.Stop();
         _pollTimer.Stop();
+        if (_jsonRpc != null)
+            await _jsonRpc.StopAsync();
         if (_runtime != null)
             await _runtime.StopAsync();
         _logger.Dispose();
