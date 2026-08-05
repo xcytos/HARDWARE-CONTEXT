@@ -6,7 +6,17 @@ public class StaticEffect : ILightingEffect
 
     public LightingFrame RenderFrame(FrameContext ctx)
     {
-        var c = ctx.Colors is { Length: >= 3 } ? (ctx.Colors[0], ctx.Colors[1], ctx.Colors[2]) : ((byte)0, (byte)0, (byte)0);
-        return new LightingFrame { R = c.Item1, G = c.Item2, B = c.Item3, EffectName = Name, Brightness = 1.0, Elapsed = ctx.Elapsed };
+        var r = ctx.Colors is { Length: >= 3 } ? ctx.Colors[0] : (byte)255;
+        var g = ctx.Colors is { Length: >= 3 } ? ctx.Colors[1] : (byte)0;
+        var b = ctx.Colors is { Length: >= 3 } ? ctx.Colors[2] : (byte)0;
+
+        return new LightingFrame
+        {
+            R = r, G = g, B = b,
+            Sr = (byte)(r / 2), Sg = (byte)(g / 2), Sb = (byte)(b / 2),
+            EffectName = Name, Brightness = 1.0, Elapsed = ctx.Elapsed,
+            TransitionDuration = TimeSpan.FromMilliseconds(150),
+            Metadata = new Dictionary<string, object> { ["type"] = "static" }
+        };
     }
 }

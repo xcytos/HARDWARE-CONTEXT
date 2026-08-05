@@ -8,7 +8,16 @@ public class ColorCycleEffect : ILightingEffect
     {
         var hue = (ctx.Elapsed.TotalSeconds * (360.0 / ctx.Speed) % 360 + 360) % 360;
         var (r, g, b) = HslToRgb(hue, 1.0, 0.5);
-        return new LightingFrame { R = r, G = g, B = b, EffectName = Name, Brightness = 1.0, Elapsed = ctx.Elapsed };
+        var (sr, sg, sb) = HslToRgb((hue + 180) % 360, 1.0, 0.5);
+
+        return new LightingFrame
+        {
+            R = r, G = g, B = b,
+            Sr = sr, Sg = sg, Sb = sb,
+            EffectName = Name, Brightness = 1.0, Elapsed = ctx.Elapsed,
+            TransitionDuration = TimeSpan.FromMilliseconds(150),
+            Metadata = new Dictionary<string, object> { ["type"] = "colorcycle", ["hue"] = hue }
+        };
     }
 
     private static (byte R, byte G, byte B) HslToRgb(double h, double s, double l)
