@@ -25,7 +25,12 @@ public class JsonRpcOutput : IOutput
             method = "colorChanged",
             @params = new
             {
-                r = frame.R, g = frame.G, b = frame.B, hex = frame.ToHex()
+                r = frame.R, g = frame.G, b = frame.B,
+                hex = frame.ToHex(),
+                secondary = new { r = frame.Sr, g = frame.Sg, b = frame.Sb, hex = frame.SecondaryHex() },
+                brightness = frame.Brightness,
+                effect = frame.EffectName,
+                transition = frame.TransitionDuration.TotalMilliseconds
             }
         });
 

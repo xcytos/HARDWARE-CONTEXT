@@ -1,8 +1,13 @@
-export interface RgbColor {
-    r: number;
-    g: number;
-    b: number;
-    hex: string;
+export interface FrameColor {
+    r: number; g: number; b: number; hex: string;
+}
+
+export interface ColorChangedParams {
+    r: number; g: number; b: number; hex: string;
+    secondary: FrameColor;
+    brightness: number;
+    effect: string;
+    transition: number;
 }
 
 export interface DeviceInfo {
@@ -38,27 +43,18 @@ class HardwareRuntimeClient {
 
     private handleMessage(data: string) {
         const msg = JSON.parse(data);
-
         if (msg.id !== undefined) {
             const pending = this.pending.get(msg.id);
-            if (pending) {
-                this.pending.delete(msg.id);
-                if (msg.error) pending.reject(msg.error);
-                else pending.resolve(msg.result);
-            }
+            if (pending) { this.pending.delete(msg.id); msg.error ? pending.reject(msg.error) : pending.resolve(msg.result); }
         }
-
-        if (msg.method) {
-            this.emit(msg.method, msg.params || {});
-        }
+        if (msg.method) this.emit(msg.method, msg.params || {});
     }
 
     private async call(method: string, params?: any): Promise<any> {
         const id = ++this.messageId;
         return new Promise((resolve, reject) => {
             this.pending.set(id, { resolve, reject });
-            const msg = JSON.stringify({ jsonrpc: '2.0', method, params, id });
-            this.ws?.send(msg);
+            this.ws?.send(JSON.stringify({ jsonrpc: '2.0', method, params, id }));
         });
     }
 
@@ -68,11 +64,31 @@ class HardwareRuntimeClient {
     }
 
     private emit(event: string, data: any): void {
-        const handlers = this.handlers.get(event);
-        if (handlers) handlers.forEach(h => h(data));
+        this.handlers.get(event)?.forEach(h => h(data));
     }
 
-    async getColor(): Promise<RgbColor> { return this.call('getColor'); }
+    async syncTheme(): Promise<void> {
+        await this.connect();
+        await this.call('subscribe');
+        this.on('colorChanged', (p: ColorChangedParams) => {
+            document.documentElement.style.setProperty('--hcr-primary', p.hex);
+            document.documentElement.style.setProperty('--hcr-secondary', p.secondary.hex);
+            document.documentElement.style.setProperty('--hcr-brightness', String(p.brightness));
+            document.documentElement.style.setProperty('--hcr-effect', p.effect);
+            this.emit('themeUpdated', {
+                primary: p.hex,
+                secondary: p.secondary.hex,
+                brightness: p.brightness,
+                effect: p.effect
+            });
+        });
+    }
+
+    onThemeUpdated(handler: (theme: { primary: string; secondary: string; brightness: number; effect: string }) => void): void {
+        this.on('themeUpdated', handler);
+    }
+
+    async getColor(): Promise<FrameColor> { return this.call('getColor'); }
     async getEffect(): Promise<{ effect: string }> { return this.call('getEffect'); }
     async getDevices(): Promise<DeviceInfo[]> { return this.call('getDevices'); }
     async getCapabilities(): Promise<Record<string, any>> { return this.call('getCapabilities'); }
@@ -80,7 +96,7 @@ class HardwareRuntimeClient {
     async getProvider(): Promise<{ name: string; version: string }> { return this.call('getProvider'); }
     async subscribe(): Promise<void> { await this.call('subscribe'); }
 
-    onColorChanged(handler: (color: RgbColor) => void): void { this.on('colorChanged', handler); }
+    onColorChanged(handler: (color: ColorChangedParams) => void): void { this.on('colorChanged', handler); }
     onEffectChanged(handler: (effect: { effect: string }) => void): void { this.on('effectChanged', handler); }
 
     disconnect(): void { this.ws?.close(); }
