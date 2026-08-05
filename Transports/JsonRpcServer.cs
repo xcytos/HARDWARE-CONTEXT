@@ -214,7 +214,7 @@ public class JsonRpcServer
         });
     }
 
-    private void Broadcast(object notification)
+    public void Broadcast(object notification)
     {
         var json = JsonSerializer.Serialize(notification);
         var bytes = Encoding.UTF8.GetBytes(json);

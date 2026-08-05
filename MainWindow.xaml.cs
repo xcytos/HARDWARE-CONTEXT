@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using HardwareContext.Runtime.Core;
 using HardwareContext.Runtime.Effects;
 using HardwareContext.Runtime.Models;
+using HardwareContext.Runtime.Outputs;
 using HardwareContext.Runtime.Providers.OpenRGB;
 using HardwareContext.Runtime.Providers.Mock;
 using HardwareContext.Runtime.Transports;
@@ -57,25 +58,18 @@ public partial class MainWindow : Window
         {
             _logger.LogInfo($"Runtime started. Provider: {_runtime.ProviderInfo?.Name}");
 
-            // Only set keyboard output if OpenRGB actually connected
-            if (_openRgb != null && _openRgb.IsConnected)
-            {
-                _router.SetKeyboard(_openRgb);
-                _logger.LogInfo("Keyboard output: OpenRGB connected");
-            }
-            else
-            {
-                _logger.LogWarning("Keyboard output: OpenRGB not connected - keyboard writes disabled");
-            }
-
-            _router.AddOutput(OnFrame);
-            _renderer.SwitchTo(_currentEffect, speed: 6.0);
-
             _jsonRpc = new JsonRpcServer(_runtime, 9245);
             await _jsonRpc.StartAsync();
             _logger.LogInfo("JSON-RPC server started on port 9245");
 
+            // Register IOutput pipeline
+            _router.AddOutput(new OpenRGBKeyboardOutput(_openRgb));
+            _router.AddOutput(new WpfUIOutput(OnFrame, Dispatcher));
+            _router.AddOutput(new JsonRpcOutput(_jsonRpc));
+
+            _renderer.SwitchTo(_currentEffect, speed: 6.0);
             HighlightEffect();
+
             _renderTimer.Start();
             _uiTimer.Start();
         }
@@ -87,13 +81,20 @@ public partial class MainWindow : Window
         UpdateUI(null, EventArgs.Empty);
     }
 
+    private void OnFrame(LightingFrame frame)
+    {
+        var color = new RgbColor(frame.R, frame.G, frame.B);
+        _runtime?.Lighting.NotifyColorChanged(color);
+        _runtime?.Lighting.NotifyEffectChanged(frame.EffectName);
+    }
+
     private void OnEffectClick(object sender, RoutedEventArgs e)
     {
         var btn = (Button)sender;
         _currentEffect = btn.Content.ToString()!.ToLowerInvariant();
         _renderer.SwitchTo(_currentEffect, speed: SpeedSlider.Value);
         HighlightEffect();
-        _logger.LogInfo($"Effect clicked: {_currentEffect}, Switching to: {_renderer.CurrentEffect}");
+        _logger.LogInfo($"Effect: {_currentEffect}");
     }
 
     private void OnColorClick(object sender, RoutedEventArgs e)
@@ -107,11 +108,8 @@ public partial class MainWindow : Window
 
     private void OnSpeedChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_renderer != null)
-        {
-            _renderer.SwitchTo(_currentEffect, speed: SpeedSlider.Value);
-            SpeedLabel.Text = $"{SpeedSlider.Value:F1}s";
-        }
+        _renderer.SwitchTo(_currentEffect, speed: SpeedSlider.Value);
+        SpeedLabel.Text = $"{SpeedSlider.Value:F1}s";
     }
 
     private void HighlightEffect()
@@ -120,62 +118,39 @@ public partial class MainWindow : Window
         foreach (var b in buttons)
         {
             var isActive = (b.Content.ToString()!.ToLowerInvariant() == _currentEffect);
-            b.Background = isActive
-                ? new SolidColorBrush(Color.FromRgb(76, 175, 80))
-                : new SolidColorBrush(Color.FromRgb(0x2a, 0x2a, 0x4e));
-            b.Foreground = isActive
-                ? new SolidColorBrush(Colors.White)
-                : new SolidColorBrush(Color.FromRgb(0xaa, 0xaa, 0xaa));
+            b.Background = isActive ? new SolidColorBrush(Color.FromRgb(76, 175, 80)) : new SolidColorBrush(Color.FromRgb(0x2a, 0x2a, 0x4e));
+            b.Foreground = isActive ? new SolidColorBrush(Colors.White) : new SolidColorBrush(Color.FromRgb(0xaa, 0xaa, 0xaa));
         }
-    }
-
-    private void OnFrame(LightingFrame frame)
-    {
-        var color = new RgbColor(frame.R, frame.G, frame.B);
-        _runtime?.Lighting.NotifyColorChanged(color);
-        _runtime?.Lighting.NotifyEffectChanged(frame.EffectName);
     }
 
     private void Render(object? sender, EventArgs e)
     {
         if (_runtime == null || !_runtime.IsRunning) return;
-        try
-        {
-            _renderer.Render(new[] { _cr, _cg, _cb });
-        }
+        try { _renderer.Render(new[] { _cr, _cg, _cb }); }
         catch (Exception ex) { _logger.LogError($"Render: {ex.Message}"); }
     }
 
     private void UpdateUI(object? sender, EventArgs e)
     {
         if (_runtime == null) return;
-
         var color = _runtime.Lighting.CurrentColor;
-        var effect = _runtime.Lighting.CurrentEffect;
 
-        ProviderText.Text = "Lighting Renderer";
         RgbHexText.Text = color.ToHexString();
-
         var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
         ColorSwatch.Background = brush;
         SyncBox.BorderBrush = brush;
 
         double brightness = (color.R * 299 + color.G * 587 + color.B * 114) / 1000.0;
-        SyncBoxLabel.Foreground = brightness > 128
-            ? new SolidColorBrush(Colors.Black)
-            : new SolidColorBrush(Colors.White);
+        SyncBoxLabel.Foreground = brightness > 128 ? new SolidColorBrush(Colors.Black) : new SolidColorBrush(Colors.White);
 
         StatusText.Text = _runtime.IsRunning ? "CONNECTED" : "DISCONNECTED";
-        StatusText.Foreground = _runtime.IsRunning
-            ? new SolidColorBrush(Color.FromRgb(76, 175, 80))
-            : new SolidColorBrush(Color.FromRgb(244, 67, 54));
+        StatusText.Foreground = _runtime.IsRunning ? new SolidColorBrush(Color.FromRgb(76, 175, 80)) : new SolidColorBrush(Color.FromRgb(244, 67, 54));
     }
 
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _logger.LogInfo("Closing...");
-        _uiTimer.Stop();
-        _renderTimer.Stop();
+        _uiTimer.Stop(); _renderTimer.Stop();
         if (_jsonRpc != null) await _jsonRpc.StopAsync();
         if (_runtime != null) await _runtime.StopAsync();
         _logger.Dispose();
