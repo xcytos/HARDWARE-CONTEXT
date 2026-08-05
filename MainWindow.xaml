@@ -66,6 +66,8 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
@@ -137,8 +139,21 @@
             </Grid>
         </Border>
 
+        <!-- Theme Accents -->
+        <StackPanel Grid.Row="8" Margin="0,8,0,0">
+            <TextBlock Text="Theme Accents" FontSize="10" Foreground="#888" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+            <UniformGrid Rows="1" Columns="2" HorizontalAlignment="Center">
+                <Border x:Name="PrimaryAccent" Height="10" CornerRadius="3" Background="Black" Margin="0,0,4,0"/>
+                <Border x:Name="SecondaryAccent" Height="10" CornerRadius="3" Background="Black" Margin="4,0,0,0"/>
+            </UniformGrid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
+                <TextBlock Text="Primary" FontSize="9" Foreground="#666" Width="80" TextAlignment="Center"/>
+                <TextBlock Text="Secondary" FontSize="9" Foreground="#666" Width="80" TextAlignment="Center"/>
+            </StackPanel>
+        </StackPanel>
+
         <!-- Status -->
-        <StackPanel Grid.Row="7" Margin="0,8,0,0">
+        <StackPanel Grid.Row="9" Margin="0,6,0,0">
             <TextBlock x:Name="StatusText" Text="CONNECTED" FontSize="12"
                        FontWeight="SemiBold" Foreground="#4CAF50" HorizontalAlignment="Center"/>
         </StackPanel>

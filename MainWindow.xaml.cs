@@ -8,6 +8,7 @@ using HardwareContext.Runtime.Models;
 using HardwareContext.Runtime.Outputs;
 using HardwareContext.Runtime.Providers.OpenRGB;
 using HardwareContext.Runtime.Providers.Mock;
+using HardwareContext.Runtime.Theme;
 using HardwareContext.Runtime.Transports;
 using RGBSync.Logger;
 
@@ -25,6 +26,7 @@ public partial class MainWindow : Window
     private readonly FrameClock _clock = new(20);
     private readonly OutputRouter _router = new();
     private readonly LightingRenderer _renderer;
+    private readonly ThemeMapper _themeMapper = new();
     private byte _cr = 255, _cg = 0, _cb = 0;
     private string _currentEffect = "colorcycle";
 
@@ -67,6 +69,14 @@ public partial class MainWindow : Window
             _router.AddOutput(new WpfUIOutput(OnFrame, Dispatcher));
             _router.AddOutput(new JsonRpcOutput(_jsonRpc));
 
+            // Theme mapping: UI elements mapped to frame colors
+            _themeMapper.Map("syncbox", "primary", (r, g, b) =>
+                Dispatcher.Invoke(() => SyncBox.BorderBrush = new SolidColorBrush(Color.FromRgb(r, g, b))));
+            _themeMapper.Map("primaryAccent", "primary", (r, g, b) =>
+                Dispatcher.Invoke(() => PrimaryAccent.Background = new SolidColorBrush(Color.FromRgb(r, g, b))));
+            _themeMapper.Map("secondaryAccent", "secondary", (r, g, b) =>
+                Dispatcher.Invoke(() => SecondaryAccent.Background = new SolidColorBrush(Color.FromRgb(r, g, b))));
+
             _renderer.SwitchTo(_currentEffect, speed: 6.0);
             HighlightEffect();
 
@@ -86,6 +96,7 @@ public partial class MainWindow : Window
         var color = new RgbColor(frame.R, frame.G, frame.B);
         _runtime?.Lighting.NotifyColorChanged(color);
         _runtime?.Lighting.NotifyEffectChanged(frame.EffectName);
+        _themeMapper.Apply(frame);
     }
 
     private void OnEffectClick(object sender, RoutedEventArgs e)
