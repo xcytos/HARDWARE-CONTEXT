@@ -1,84 +1,74 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Tauri - Hardware Context Demo</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hardware Context -- Tauri</title>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { background: #1a1a2e; color: white; font-family: -apple-system, BlinkMacSystemFont, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
-        .app { text-align: center; padding: 40px; }
-        h1 { font-size: 24px; margin-bottom: 20px; }
-        .provider { font-size: 14px; color: #888; margin-bottom: 10px; }
-        .effect { font-size: 16px; margin-bottom: 15px; }
-        .rgb { font-size: 22px; font-weight: bold; margin-bottom: 10px; }
-        .swatch { width: 120px; height: 30px; border-radius: 4px; margin: 0 auto 15px; background: black; }
-        .syncbox { border: 4px solid black; border-radius: 8px; min-height: 100px; display: flex; align-items: center; justify-content: center; margin: 15px 0; background: #0d0d1a; }
-        .syncbox span { color: #444; font-size: 18px; font-weight: bold; }
-        .status { font-size: 14px; }
+        :root { --hcr-primary: #555; --hcr-secondary: #333; --hcr-brightness: 1; }
+        * { margin: 0; padding: 0; box-sizing: border-box; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #1a1a2e; color: white;
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; padding: 24px;
+        }
+        .card {
+            background: #0d0d1a;
+            border: 2px solid var(--hcr-primary);
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            max-width: 400px;
+            width: 100%;
+        }
+        h1 { font-size: 22px; margin-bottom: 8px; }
+        .tag { font-size: 11px; color: #888; margin-bottom: 24px; }
+        .status {
+            display: inline-block; padding: 4px 12px; border-radius: 12px;
+            font-size: 11px; font-weight: 600;
+            background: var(--hcr-secondary);
+            color: white; margin-bottom: 18px;
+        }
+        .swatch { display: flex; gap: 12px; justify-content: center; margin-bottom: 18px; }
+        .swatch div { width: 64px; height: 64px; border-radius: 10px; border: 2px solid #222; }
+        .primary { background: var(--hcr-primary); }
+        .secondary { background: var(--hcr-secondary); }
+        .bar {
+            height: 6px; border-radius: 3px; margin-bottom: 18px;
+            background: linear-gradient(90deg, var(--hcr-primary), var(--hcr-secondary));
+        }
+        .info { font-size: 12px; color: #666; }
+        .info span { color: #999; font-weight: 600; }
     </style>
 </head>
 <body>
-    <div class="app">
-        <h1>Keyboard Sync Demo</h1>
-        <div id="provider" class="provider">Connecting...</div>
-        <div id="effect" class="effect">Detected Effect: --</div>
-        <div id="rgb" class="rgb">#000000</div>
-        <div id="swatch" class="swatch"></div>
-        <div id="syncbox" class="syncbox">
-            <span id="syncboxText">SYNC BOX</span>
+    <div class="card">
+        <h1>Hardware Context</h1>
+        <p class="tag">Tauri Showcase</p>
+        <div class="status" id="status">CONNECTING</div>
+        <div class="swatch">
+            <div class="primary" id="primary"></div>
+            <div class="secondary" id="secondary"></div>
         </div>
-        <div id="status" class="status">CONNECTING...</div>
+        <div class="bar"></div>
+        <p class="info">Primary: <span id="hex">--</span></p>
+        <p class="info">Effect: <span id="effect">--</span></p>
     </div>
 
     <script>
     class HardwareRuntimeClient {
-        constructor(port = 9245) { this.url = `ws://localhost:${port}`; this.ws = null; this.handlers = new Map(); this.pending = new Map(); this.messageId = 0; }
-        async connect() { return new Promise((resolve, reject) => { this.ws = new WebSocket(this.url); this.ws.onopen = resolve; this.ws.onerror = () => reject(new Error('Connection failed')); this.ws.onmessage = (e) => this._handle(e.data); this.ws.onclose = () => this._emit('disconnected', {}); }); }
-        _handle(data) { const msg = JSON.parse(data); if (msg.id !== undefined) { const p = this.pending.get(msg.id); if (p) { this.pending.delete(msg.id); msg.error ? p.reject(msg.error) : p.resolve(msg.result); } } if (msg.method) this._emit(msg.method, msg.params || {}); }
-        async _call(method, params) { const id = ++this.messageId; return new Promise((resolve, reject) => { this.pending.set(id, { resolve, reject }); this.ws.send(JSON.stringify({ jsonrpc: '2.0', method, params, id })); }); }
-        on(event, handler) { if (!this.handlers.has(event)) this.handlers.set(event, []); this.handlers.get(event).push(handler); }
-        _emit(event, data) { const h = this.handlers.get(event); if (h) h.forEach(fn => fn(data)); }
-        async getColor() { return this._call('getColor'); }
-        async getEffect() { return this._call('getEffect'); }
-        async getProvider() { return this._call('getProvider'); }
-        async subscribe() { await this._call('subscribe'); }
-        onColorChanged(fn) { this.on('colorChanged', fn); }
-        onEffectChanged(fn) { this.on('effectChanged', fn); }
-        disconnect() { this.ws?.close(); }
+        constructor(p = 9245) { this.url = `ws://localhost:${p}`; this.ws = null; this.handlers = new Map; this.messageId = 0; this.pending = new Map; }
+        connect() { return new Promise((r, j) => { this.ws = new WebSocket(this.url); this.ws.onopen = r; this.ws.onerror = () => j(Error('connect failed')); this.ws.onmessage = e => this._h(e.data); this.ws.onclose = () => this._e('disconnected', {}); }); }
+        _h(d) { const m = JSON.parse(d); if (m.id !== undefined) { const p = this.pending.get(m.id); if (p) { this.pending.delete(m.id); m.error ? p.reject(m.error) : p.resolve(m.result); } } if (m.method) this._e(m.method, m.params || {}); }
+        _c(m, p) { const id = ++this.messageId; return new Promise((r, j) => { this.pending.set(id, { resolve: r, reject: j }); this.ws.send(JSON.stringify({ jsonrpc: '2.0', method: m, params: p, id })); }); }
+        _e(e, d) { this.handlers.get(e)?.forEach(h => h(d)); }
+        on(e, h) { if (!this.handlers.has(e)) this.handlers.set(e, []); this.handlers.get(e).push(h); }
+        async syncTheme() { await this.connect(); await this._c('subscribe'); this.on('colorChanged', p => { document.documentElement.style.setProperty('--hcr-primary', p.hex); document.documentElement.style.setProperty('--hcr-secondary', p.secondary.hex); document.getElementById('hex').textContent = p.hex; document.getElementById('effect').textContent = p.effect; document.getElementById('status').textContent = 'LIVE'; document.getElementById('status').style.background = p.hex; }); }
     }
 
-    const provider = document.getElementById('provider');
-    const effect = document.getElementById('effect');
-    const rgb = document.getElementById('rgb');
-    const swatch = document.getElementById('swatch');
-    const syncbox = document.getElementById('syncbox');
-    const syncboxText = document.getElementById('syncboxText');
-    const status = document.getElementById('status');
-
-    async function start() {
-        const client = new HardwareRuntimeClient(9245);
-        try {
-            await client.connect();
-            await client.subscribe();
-            const p = await client.getProvider();
-            provider.textContent = `Provider: ${p.name}`;
-            status.textContent = 'CONNECTED';
-            status.style.color = '#4CAF50';
-            client.onColorChanged((color) => {
-                rgb.textContent = color.hex;
-                swatch.style.background = color.hex;
-                syncbox.style.borderColor = color.hex;
-                syncboxText.style.color = (color.r * 299 + color.g * 587 + color.b * 114) / 1000 > 128 ? '#000' : '#fff';
-            });
-            client.onEffectChanged((e) => { effect.textContent = `Detected Effect: ${e.effect}`; });
-        } catch (err) {
-            provider.textContent = 'Not connected';
-            status.textContent = 'DISCONNECTED';
-            status.style.color = '#F44336';
-        }
-    }
-    start();
+    const hardware = new HardwareRuntimeClient(9245);
+    hardware.syncTheme();
     </script>
 </body>
 </html>
